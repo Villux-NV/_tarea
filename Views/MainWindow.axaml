@@ -24,9 +24,10 @@
                     PointerPressed="TitleBar_PointerPressed">
 				<DockPanel>
 					<!-- Window title (left) -->
-					<TextBlock Text=""
+					<TextBlock x:Name="TestModeLabel"
+                               Text=""
                                FontSize="11"
-                               Foreground="{DynamicResource MutedBrush}"
+                               Foreground="{DynamicResource OrangeBrush}"
                                VerticalAlignment="Center"
                                DockPanel.Dock="Left"
                                Margin="4,0,0,0" />

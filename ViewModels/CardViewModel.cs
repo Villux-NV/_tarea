@@ -1,10 +1,13 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
+using Avalonia.Media;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Tarea.Helpers;
 using Tarea.Models;
 using Tarea.Services;
 
@@ -15,12 +18,18 @@ namespace Tarea.ViewModels
         private readonly Card _card;
         private readonly DataService _dataService;
         private readonly Action _refreshParent;
+        private CardType _cardType;
         private readonly Func<string, CardViewModel?>? _findCardById;
+
         private readonly Func<string, Task<bool>>? _confirmAction;
         private bool _isDropIndicatorAtEnd;
 
+
         [ObservableProperty]
         private bool _isDatePickerOpen;
+        
+        [ObservableProperty]
+        private bool _isTemaPickerOpen;
 
         [ObservableProperty]
         private ObservableCollection<CardNoteViewModel> _notes = new();
@@ -33,14 +42,22 @@ namespace Tarea.ViewModels
 
         [ObservableProperty]
         private string _editTitleText = string.Empty;
+
         [ObservableProperty]
         private string _newNoteText = string.Empty;
 
         [ObservableProperty]
         private bool _isHidden;
 
+        partial void OnIsHiddenChanged(bool value) => _dataService.SetCardHidden(_card.Id, value);
+
+        public bool CanHide => _card.Status == CardStatus.Done;
+
         [ObservableProperty]
         private bool _isHideAnimating;
+
+        [ObservableProperty]
+        private double _dragOpacity = 1.0;
 
         public Action<CardViewModel>? AnimateHideAction { get; set; }
 
@@ -53,6 +70,54 @@ namespace Tarea.ViewModels
         public DateTime? CompletedAtRaw => _card.CompletedAt;
         public int CardWidth => _dataService.Settings.CardWidth;
         public int CardHeight => _dataService.Settings.CardHeight;
+        public bool ShowStatus => _cardType.ShowStatus;
+        public bool ShowUrgency => _cardType.ShowUrgency;
+        public bool ShowDueDate => _cardType.ShowDueDate;
+        public bool ShowTitle => _cardType.ShowTitle;
+        public bool IsStatusStatic => _cardType.IsStatusStatic;
+
+        // What the badge shows: the locked status for static types, otherwise the card's own
+        private string DisplayStatusId =>
+            _cardType.IsStatusStatic
+            && _dataService.GetAllStatuses().Any(s => s.Id == _cardType.StaticStatusId)
+                ? _cardType.StaticStatusId!
+                : DataService.GetStatusId(_card);
+
+        public string StaticStatusLabel => _dataService.GetStatusLabel(DisplayStatusId);
+
+        public IBrush StatusBrush =>
+            StatusBrushes.For(DisplayStatusId, _dataService.Settings.CustomStatuses);
+
+        public string CardTypeName => _cardType.Name;
+        public List<CardType> AvailableCardTypes => _dataService.Settings.CardTypes;
+
+        // --- tema ----------------------------
+        public string? TemaId => _card.TemaId;
+
+        public string TemaDisplay
+        {
+            get
+            {
+                if (_card.TemaId == null)
+                    return "none";
+
+                var room = _dataService.Rooms.FirstOrDefault(r => r.Id == _card.RoomId);
+                var tema = room?.Temas?.FirstOrDefault(t => t.Id == _card.TemaId);
+                return tema?.Title ?? "none";
+            }
+        }
+
+        public ObservableCollection<TemaOption> AvailableTemas
+        {
+            get
+            {
+                var options = new ObservableCollection<TemaOption>();
+                options.Add(new TemaOption(null, "none"));
+                foreach (var tema in _dataService.GetTemasForRoom(_card.RoomId))
+                    options.Add(new TemaOption(tema.Id, tema.Title));
+                return options;
+            }
+        }
 
         public string DueDateDisplay => _card.DueDate.HasValue
             ? _card.DueDate.Value.ToString("MMM dd")
@@ -117,27 +182,61 @@ namespace Tarea.ViewModels
             _ => "-----"
         };
 
-        public string StatusLabel => _card.Status switch
-        {
-            CardStatus.Todo => _dataService.Settings.TodoLabel,
-            CardStatus.Wip => _dataService.Settings.WipLabel,
-            CardStatus.Done => _dataService.Settings.DoneLabel,
-            _ => _dataService.Settings.TodoLabel
-        };
+        public string StatusLabel => _dataService.GetStatusLabel(DataService.GetStatusId(_card));
 
         public bool IsDropIndicatorAtEnd
         {
             get => _isDropIndicatorAtEnd;
             set => SetProperty(ref _isDropIndicatorAtEnd, value);
         }
+
+        public string CardTypeId
+        {
+            get => _card.CardTypeId;
+            set
+            {
+                if (_card.CardTypeId == value)
+                    return;
+
+                _card.CardTypeId = value;
+                _dataService.UpdateCard(_card.Id, cardTypeId: value);
+                _cardType = _dataService.GetCardType(value) ?? CardType.CreateTask();
+
+                OnPropertyChanged(nameof(CardTypeId));
+                OnPropertyChanged(nameof(CardTypeName));
+                OnPropertyChanged(nameof(StatusBrush));
+                OnPropertyChanged(nameof(ShowStatus));
+                OnPropertyChanged(nameof(ShowUrgency));
+                OnPropertyChanged(nameof(ShowDueDate));
+                OnPropertyChanged(nameof(ShowTitle));
+                OnPropertyChanged(nameof(IsStatusStatic));
+                OnPropertyChanged(nameof(StaticStatusLabel));
+            }
+        }
+
+        public CardType? SelectedCardType
+        {
+            get => _cardType;
+            set
+            {
+                if (value == null || value == _cardType)
+                    return;
+
+                CardTypeId = value.Id;
+                OnPropertyChanged(nameof(SelectedCardType));
+            }
+        }
+
         public CardViewModel(Card card, DataService dataService, Action refreshParent,
             Func<string, Task<bool>>? confirmAction = null, Func<string, CardViewModel?>? findCardById = null)
         {
             _card = card;
+            _isHidden = card.IsHidden == true;
             _dataService = dataService;
             _refreshParent = refreshParent;
             _confirmAction = confirmAction;
             _findCardById = findCardById;
+            _cardType = dataService.GetCardType(card.CardTypeId) ?? CardType.CreateTask();
 
             foreach (var note in card.Notes.OrderBy(n => n.Order))
             {
@@ -150,19 +249,17 @@ namespace Tarea.ViewModels
         [RelayCommand]
         private void CycleStatus()
         {
-            var next = _card.Status switch
-            {
-                CardStatus.Todo => CardStatus.Wip,
-                CardStatus.Wip => CardStatus.Done,
-                CardStatus.Done => CardStatus.Todo,
-                _ => CardStatus.Todo
-            };
+            if (_cardType.IsStatusStatic)
+                return;
 
-            DateTime? completedAt = next == CardStatus.Done ? DateTime.Now : null;
+            _dataService.SetCardStatus(_card.Id, _dataService.GetNextStatusId(_card));
+            var next = _card.Status;
 
-            _dataService.UpdateCard(_card.Id, status: next, completedAt: completedAt);
             OnPropertyChanged(nameof(Status));
+            OnPropertyChanged(nameof(CanHide));
             OnPropertyChanged(nameof(StatusLabel));
+            OnPropertyChanged(nameof(StaticStatusLabel));
+            OnPropertyChanged(nameof(StatusBrush));
             OnPropertyChanged(nameof(CompletedAtDisplay));
             OnPropertyChanged(nameof(CompletedTooltip));
             OnPropertyChanged(nameof(CompletedAtRaw));
@@ -185,16 +282,27 @@ namespace Tarea.ViewModels
                 int animDuration = 900; // pulse (600ms) + fade (300ms)
                 int timerDelayMs = Math.Max(0, (delaySeconds * 1000) - animDuration);
 
+                // Save the flag even if you've left the room, then animate if the card is on screen
+                void HideIfStillDone()
+                {
+                    if (_dataService.GetCard(cardId)?.Status != CardStatus.Done)
+                        return;
+
+                    var current = _findCardById?.Invoke(cardId);
+                    _dataService.SetCardHidden(cardId, true);
+
+                    if (current == null)
+                        return;
+
+                    if (current.AnimateHideAction != null)
+                        current.AnimateHideAction(current);
+                    else
+                        current.IsHidden = true;
+                }
+
                 if (timerDelayMs <= 0)
                 {
-                    var current = _findCardById?.Invoke(cardId);
-                    if (current != null)
-                    {
-                        if (current.AnimateHideAction != null)
-                            current.AnimateHideAction(current);
-                        else
-                            current.IsHidden = true;
-                    }
+                    HideIfStillDone();
                 }
                 else
                 {
@@ -205,14 +313,7 @@ namespace Tarea.ViewModels
                     timer.Tick += (s, e) =>
                     {
                         timer.Stop();
-                        var current = _findCardById?.Invoke(cardId);
-                        if (current != null && current.Status == CardStatus.Done)
-                        {
-                            if (current.AnimateHideAction != null)
-                                current.AnimateHideAction(current);
-                            else
-                                current.IsHidden = true;
-                        }
+                        HideIfStillDone();
                     };
                     timer.Start();
                 }
@@ -241,6 +342,12 @@ namespace Tarea.ViewModels
         {
             IsDatePickerOpen = !IsDatePickerOpen;
         }
+        
+        [RelayCommand]
+        private void ToggleTemaPicker()
+        {
+            IsTemaPickerOpen = !IsTemaPickerOpen;
+        }
 
         [RelayCommand]
         private void ClearDueDate()
@@ -253,6 +360,20 @@ namespace Tarea.ViewModels
             OnPropertyChanged(nameof(IsPastDue));
             OnPropertyChanged(nameof(DueDateBrushKey));
             IsDatePickerOpen = false;
+        }
+
+        public void SetTema(string? temaId)
+        {
+            if (temaId == null)
+                _dataService.UpdateCard(_card.Id, clearTemaId: true);
+            else
+                _dataService.UpdateCard(_card.Id, temaId: temaId);
+
+            IsTemaPickerOpen = false;
+            OnPropertyChanged(nameof(TemaId));
+            OnPropertyChanged(nameof(TemaDisplay));
+            OnPropertyChanged(nameof(AvailableTemas));
+            _refreshParent();
         }
 
         [RelayCommand]
@@ -327,7 +448,18 @@ namespace Tarea.ViewModels
         private void RefreshNotes()
         {
             Notes.Clear();
-            foreach (var note in _card.Notes.OrderBy(n => n.Order))
+
+            var ordered = _card.Notes.OrderBy(n => n.Order).ToList();
+
+            if (_dataService.Settings.AutoSortCrossedOutNotes)
+            {
+                ordered = ordered
+                    .OrderBy(n => n.IsCrossedOut ? 1 : 0)
+                    .ThenBy(n => n.Order)
+                    .ToList();
+            }
+
+            foreach (var note in ordered)
             {
                 Notes.Add(new CardNoteViewModel(note, _dataService, _card.Id, RefreshNotes));
             }

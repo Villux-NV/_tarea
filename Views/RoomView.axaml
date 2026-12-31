@@ -7,396 +7,622 @@
              x:DataType="vm:RoomViewModel"
              Background="{DynamicResource BlackBrush}">
 
-    <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-        </Grid.RowDefinitions>
+	<UserControl.Resources>
+		<conv:StatusToBrushConverter x:Key="StatusToBrush" />
+		<conv:UrgencyToBrushConverter x:Key="UrgencyToBrush" />
+	</UserControl.Resources>
 
-        <!-- ── Cards Grid ───────────────────────────────── -->
-        <ScrollViewer Grid.Row="0"
+	<Grid>
+		<Grid.RowDefinitions>
+			<RowDefinition Height="*" />
+			<RowDefinition Height="Auto" />
+			<!-- Status Bar -->
+			<RowDefinition Height="Auto" />
+			<!-- Add Card / Add Tema Bar -->
+		</Grid.RowDefinitions>
+
+		<!-- ── Main Content Area (Nav Rail + Cards) ───── -->
+		<Grid Grid.Row="0">
+			<Grid.ColumnDefinitions>
+				<ColumnDefinition Width="Auto" />
+				<!-- Nav Rail -->
+				<ColumnDefinition Width="*" />
+				<!-- Cards -->
+			</Grid.ColumnDefinitions>
+
+			<!-- ── Nav Rail (left side, only when temas exist) ── -->
+			<Border Grid.Column="0"
+			        x:Name="NavRailBorder"
+			        IsVisible="{Binding HasTemas}"
+			        Width="32"
+			        BorderBrush="{DynamicResource MutedBrush}"
+			        BorderThickness="0,0,0.5,0"
+			        Padding="0,8">
+				<Grid>
+					<!-- Track line (thin vertical line in center) -->
+					<Border Width="1"
+					        Background="{DynamicResource MutedBrush}"
+					        Opacity="0.3"
+					        HorizontalAlignment="Center"
+					        Margin="0,12,0,12" />
+
+					<!-- Scroll position indicator (number 0-100) -->
+					<TextBlock x:Name="NavRailPositionText"
+					           Text="0"
+					           FontSize="8"
+					           Foreground="{DynamicResource MutedBrush}"
+					           HorizontalAlignment="Center"
+					           VerticalAlignment="Top"
+					           Margin="0,2,0,0" />
+
+					<!-- Tema markers canvas -->
+					<Canvas x:Name="NavRailCanvas"
+					        Margin="0,12,0,12"
+					        ClipToBounds="False" />
+
+					<!-- Bottom label -->
+					<TextBlock Text="100"
+					           FontSize="8"
+					           Foreground="{DynamicResource MutedBrush}"
+					           HorizontalAlignment="Center"
+					           VerticalAlignment="Bottom"
+					           Margin="0,0,0,2" />
+				</Grid>
+			</Border>
+
+			<!-- ── Cards Grid (section-based) ─────────────── -->
+			<ScrollViewer Grid.Column="1"
+                      x:Name="MainScrollViewer"
                       VerticalScrollBarVisibility="Auto"
                       HorizontalScrollBarVisibility="Disabled">
-            <ItemsControl x:Name="CardItemsControl"
-                          ItemsSource="{Binding Cards}"
-                          Margin="24,16">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-						<helpers:AnimatedWrapPanel HorizontalAlignment="Left" 
-												   AnimationMilliseconds="380" />
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:CardViewModel">
-                        <Border Tag="CardRoot"
-                                Classes="card-hover"
-                                Width="{Binding CardWidth}"
-                                Height="{Binding CardHeight}"
-                                Margin="12"
-                                Background="Transparent"
-                                IsVisible="{Binding !IsHidden}"
-                                PointerPressed="Card_PointerPressed"
-                                PointerMoved="Card_PointerMoved">
-                            <Grid>
-                                <!-- ══ FRONT ══ -->
-                                <Border Background="{Binding Urgency, Converter={StaticResource UrgencyToBrush}}"
-                                        BorderBrush="{DynamicResource RoseBrush}"
-                                        BorderThickness="1"
-                                        Padding="8"
-                                        RenderTransformOrigin="50%,50%">
-                                    <Border.RenderTransform>
-                                        <ScaleTransform ScaleX="1" />
-                                    </Border.RenderTransform>
+				<ItemsControl x:Name="SectionItemsControl"
+                          ItemsSource="{Binding Sections}"
+                          Margin="0,16,0,0">
+					<ItemsControl.ItemsPanel>
+						<ItemsPanelTemplate>
+							<StackPanel />
+						</ItemsPanelTemplate>
+					</ItemsControl.ItemsPanel>
+					<ItemsControl.ItemTemplate>
+						<DataTemplate x:DataType="vm:TemaSectionViewModel">
+							<Grid Margin="0,0,0,4" MinHeight="60" DragDrop.AllowDrop="True">
+								<!-- Drag-over highlight (full section background, behind cards) -->
+								<Border BorderBrush="{DynamicResource RoseBrush}"
+										BorderThickness="1"
+										Margin="20,0"
+										Opacity="0.4"
+										IsVisible="{Binding IsDragOver}"
+										IsHitTestVisible="False" />
 
-                                    <Grid RowDefinitions="Auto,*,Auto">
+								<!-- Section content -->
+								<StackPanel Background="Transparent">
+									<!-- ── Section Header ── -->
+									<Border IsVisible="{Binding HasTemas}"
+										Margin="24,12,24,2"
+										Padding="0,4,0,4"
+										BorderBrush="{DynamicResource MutedBrush}"
+										BorderThickness="0,0,0,0.5">
+										<Grid MinHeight="15">
+											<!-- Tema section header (non-editing) -->
+											<DockPanel IsVisible="{Binding !IsUnassigned}">
+												<DockPanel IsVisible="{Binding !IsEditingTitle}">
+													<!-- Delete × -->
+													<Button Click="TemaDelete_Click"
+														DockPanel.Dock="Right"
+														Cursor="Hand"
+														Margin="8,0,0,0">
+														<Button.Template>
+															<ControlTemplate>
+																<Border Background="Transparent" Padding="4,0">
+																	<TextBlock Text="×"
+																		   FontSize="12"
+																		   Foreground="{DynamicResource DangerBrush}" />
+																</Border>
+															</ControlTemplate>
+														</Button.Template>
+													</Button>
 
-                                        <!-- Header: title + drag handle -->
-                                        <DockPanel Grid.Row="0" Margin="4,4,4,8">
-                                            <TextBlock Text="///"
-                                                       Tag="CardDragHandle"
-                                                       DockPanel.Dock="Right"
-                                                       Foreground="{DynamicResource MutedBrush}"
-                                                       FontSize="12"
-                                                       VerticalAlignment="Center"
-                                                       Cursor="Hand" />
+													<!-- Tema title (click to edit) -->
+													<TextBlock Text="{Binding Title}"
+														   FontSize="13"
+														   Foreground="{DynamicResource RoseBrush}"
+														   Cursor="Hand"
+														   PointerPressed="TemaTitle_Click" />
+												</DockPanel>
 
-                                            <Border ClipToBounds="True"
-                                                    PointerEntered="CardTitle_PointerEntered"
-                                                    PointerExited="CardTitle_PointerExited">
-                                                <TextBlock Text="{Binding Title}"
-                                                           FontSize="15"
-                                                           TextTrimming="CharacterEllipsis">
-                                                    <TextBlock.RenderTransform>
-                                                        <TranslateTransform X="0" />
-                                                    </TextBlock.RenderTransform>
-                                                </TextBlock>
-                                            </Border>
-                                        </DockPanel>
+												<!-- Tema section header (editing) -->
+												<TextBox Text="{Binding EditTitleText}"
+													 FontSize="13"
+													 BorderThickness="0,0,0,1"
+													 BorderBrush="{DynamicResource RoseBrush}"
+													 Padding="0,1"
+													 MinHeight="0"
+													 IsVisible="{Binding IsEditingTitle}"
+													 KeyDown="TemaEdit_KeyDown"
+													 LostFocus="TemaEdit_LostFocus"
+													 AttachedToVisualTree="InputField_AttachedToVisualTree" />
+											</DockPanel>
+										</Grid>
+									</Border>
 
-                                        <!-- Body: notes -->
-										<Border Grid.Row="1"
-                                                Tag="NoteDropZone"
-                                                BorderBrush="{DynamicResource RoseBrush}"
-                                                BorderThickness="1"
-                                                Margin="4,0"
-                                                Padding="4"
-                                                DragDrop.AllowDrop="True">
-                                            <ScrollViewer VerticalScrollBarVisibility="Auto"
-                                                          HorizontalScrollBarVisibility="Disabled">
-                                                <StackPanel>
-                                                    <!-- Existing notes -->
-                                                    <ItemsControl ItemsSource="{Binding Notes}">
-                                                        <ItemsControl.ItemTemplate>
-                                                            <DataTemplate x:DataType="vm:CardNoteViewModel">
-																<Border Tag="NoteRow"
-                                                                        BorderBrush="{DynamicResource MutedBrush}"
-                                                                        BorderThickness="0,0,0,0.5"
-                                                                        Padding="2,2"
-                                                                        Background="{Binding IsSelected, Converter={x:Static conv:SelectedBgConverter.Instance}}"
-                                                                        PointerPressed="Note_PointerPressed"
-                                                                        PointerReleased="Note_PointerReleased"
-                                                                        DragDrop.AllowDrop="True">
-																	<StackPanel>
-																		<!-- Drop indicator line -->
-																		<Border Height="2"
+									<!-- ── Cards in this section ── -->
+									<ItemsControl Tag="SectionCards"
+												  ItemsSource="{Binding Cards}"
+												  Margin="24,0">
+										<ItemsControl.ItemsPanel>
+											<ItemsPanelTemplate>
+												<helpers:AnimatedWrapPanel HorizontalAlignment="Left"
+																		   AnimationMilliseconds="380" />
+											</ItemsPanelTemplate>
+										</ItemsControl.ItemsPanel>
+										<ItemsControl.ItemTemplate>
+											<DataTemplate x:DataType="vm:CardViewModel">
+												<Border Tag="CardRoot"
+													Classes="card-hover"
+													Width="{Binding CardWidth}"
+													Height="{Binding CardHeight}"
+													Margin="12"
+													Background="Transparent"
+													Opacity="{Binding DragOpacity}"
+													IsVisible="{Binding !IsHidden}"
+													PointerPressed="Card_PointerPressed"
+													PointerMoved="Card_PointerMoved">
+													<Grid>
+														<!-- ══ FRONT ══ -->
+														<Border Background="{Binding Urgency, Converter={StaticResource UrgencyToBrush}}"
+															BorderBrush="{DynamicResource RoseBrush}"
+															BorderThickness="1"
+															Padding="8"
+															RenderTransformOrigin="50%,50%">
+															<Border.RenderTransform>
+																<ScaleTransform ScaleX="1" />
+															</Border.RenderTransform>
+
+															<Grid RowDefinitions="Auto,*,Auto">
+
+																<!-- Header: title + drag handle -->
+																<DockPanel Grid.Row="0" Margin="4,4,4,8" IsVisible="{Binding ShowTitle}">
+																	<TextBlock Text="///"
+																		   Tag="CardDragHandle"
+																		   DockPanel.Dock="Right"
+																		   Foreground="{DynamicResource MutedBrush}"
+																		   FontSize="12"
+																		   VerticalAlignment="Center"
+																		   Cursor="Hand"
+																		   PointerPressed="CardDragHandle_PointerPressed"
+																		   PointerMoved="CardDragHandle_PointerMoved"
+																		   PointerReleased="CardDragHandle_PointerReleased"
+																		   Background="Transparent"/>
+
+																	<Border ClipToBounds="True"
+																		PointerEntered="CardTitle_PointerEntered"
+																		PointerExited="CardTitle_PointerExited">
+																		<TextBlock Text="{Binding Title}"
+																			   FontSize="15"
+																			   TextTrimming="CharacterEllipsis">
+																			<TextBlock.RenderTransform>
+																				<TranslateTransform X="0" />
+																			</TextBlock.RenderTransform>
+																		</TextBlock>
+																	</Border>
+																</DockPanel>
+
+																<!-- Body: notes -->
+																<Border Grid.Row="1"
+																	Tag="NoteDropZone"
+																	BorderBrush="{DynamicResource RoseBrush}"
+																	BorderThickness="1"
+																	Margin="4,0"
+																	Padding="4"
+																	DragDrop.AllowDrop="True">
+																	<ScrollViewer VerticalScrollBarVisibility="Auto"
+																			  HorizontalScrollBarVisibility="Disabled">
+																		<StackPanel>
+																			<!-- Existing notes -->
+																			<ItemsControl ItemsSource="{Binding Notes}">
+																				<ItemsControl.ItemTemplate>
+																					<DataTemplate x:DataType="vm:CardNoteViewModel">
+																						<Border Tag="NoteRow"
+																								BorderBrush="{DynamicResource MutedBrush}"
+																								BorderThickness="0,0,0,0.5"
+																								Padding="2,2"
+																								Background="{Binding IsSelected, Converter={x:Static conv:SelectedBgConverter.Instance}}"
+																								PointerPressed="Note_PointerPressed"
+																								PointerReleased="Note_PointerReleased"
+																								PointerMoved="Note_PointerMoved"
+																								DragDrop.AllowDrop="True">
+																							<StackPanel>
+																								<!-- Drop indicator line -->
+																								<Border Height="2"
+																										Background="{DynamicResource RoseBrush}"
+																										Margin="-2,0"
+																										IsVisible="{Binding IsDropIndicatorAbove}" />
+																								<Grid>
+																									<!-- Normal / Selected display -->
+																									<DockPanel IsVisible="{Binding !IsEditing}">
+
+																										<!-- Drag handle (selected only) -->
+																										<TextBlock Text="///"
+																												   DockPanel.Dock="Left"
+																												   Foreground="{DynamicResource MutedBrush}"
+																												   FontSize="10"
+																												   VerticalAlignment="Center"
+																												   Margin="0,0,4,0"
+																												   Cursor="SizeAll"
+																												   IsVisible="{Binding IsSelected}"
+																												   PointerPressed="NoteDragHandle_PointerPressed" />
+
+																										<!-- Delete × (selected only) -->
+																										<Button DockPanel.Dock="Right"
+																												Command="{Binding DeleteCommand}"
+																												Cursor="Hand"
+																												Margin="4,0,0,0"
+																												IsVisible="{Binding IsSelected}">
+																											<Button.Template>
+																												<ControlTemplate>
+																													<Border Background="Transparent" Padding="2,0">
+																														<TextBlock Text="×"
+																																   FontSize="12"
+																																   Foreground="{DynamicResource DangerBrush}"
+																																   VerticalAlignment="Center" />
+																													</Border>
+																												</ControlTemplate>
+																											</Button.Template>
+																										</Button>
+
+																										<!-- Note text -->
+																										<TextBlock Text="{Binding Text}"
+																												   FontSize="11"
+																												   TextWrapping="Wrap"
+																												   VerticalAlignment="Center"
+																												   Foreground="{Binding NoteForegroundKey, Converter={StaticResource ResourceKeyToBrush}}"
+																												   TextDecorations="{Binding ShowStrikethrough, Converter={x:Static conv:StrikethroughConverter.Instance}}" />
+																									</DockPanel>
+
+																									<!-- Editing display -->
+																									<TextBox Text="{Binding EditText}"
+																											 FontSize="11"
+																										Classes="compact"
+																											 BorderThickness="0,0,0,1"
+																											 BorderBrush="{DynamicResource RoseBrush}"
+																											 Padding="2,1"
+																										MinHeight="0"
+																										VerticalContentAlignment="Center"
+																											 IsVisible="{Binding IsEditing}"
+																											 KeyDown="NoteEdit_KeyDown"
+																											 AttachedToVisualTree="InputField_AttachedToVisualTree" />
+																								</Grid>
+																							</StackPanel>
+																						</Border>
+																					</DataTemplate>
+																				</ItemsControl.ItemTemplate>
+																			</ItemsControl>
+
+																			<Border Height="2"
 																				Background="{DynamicResource RoseBrush}"
 																				Margin="-2,0"
-																				IsVisible="{Binding IsDropIndicatorAbove}" />
-																		<Grid>
-																			<!-- Normal / Selected display -->
-																			<DockPanel IsVisible="{Binding !IsEditing}">
+																				IsVisible="{Binding IsDropIndicatorAtEnd}" />
 
-																				<!-- Drag handle (selected only) -->
-																				<TextBlock Text="///"
-                                                                                           DockPanel.Dock="Left"
-                                                                                           Foreground="{DynamicResource MutedBrush}"
-                                                                                           FontSize="10"
-                                                                                           VerticalAlignment="Center"
-                                                                                           Margin="0,0,4,0"
-                                                                                           Cursor="SizeAll"
-                                                                                           IsVisible="{Binding IsSelected}"
-                                                                                           PointerPressed="NoteDragHandle_PointerPressed" />
+																			<!-- Add note: text input (stays inline in scroll area) -->
+																			<Border Tag="NoteAddArea" Margin="0,2,0,0"
+																					IsVisible="{Binding IsAddingNote}">
+																				<TextBox Text="{Binding NewNoteText}"
+																					 FontSize="11"
+																					Classes="compact"
+																					 BorderThickness="0,0,0,1"
+																					 BorderBrush="{DynamicResource RoseBrush}"
+																					 Padding="4,1"
+																					MinHeight="0"
+																					VerticalContentAlignment="Center"
+																					 KeyDown="NoteAdd_KeyDown"
+																					 AttachedToVisualTree="InputField_AttachedToVisualTree" />
+																			</Border>
+																		</StackPanel>
+																	</ScrollViewer>
+																</Border>
 
-																				<!-- Delete × (selected only) -->
-																				<Button DockPanel.Dock="Right"
-                                                                                        Command="{Binding DeleteCommand}"
-                                                                                        Cursor="Hand"
-                                                                                        Margin="4,0,0,0"
-                                                                                        IsVisible="{Binding IsSelected}">
+																<!-- Footer: status badge + add note + flip -->
+																<DockPanel Grid.Row="2" Margin="4,8,4,4">
+																	<Button Content="⟲"
+																		Classes="ghost"
+																		FontSize="16"
+																		DockPanel.Dock="Right"
+																		Click="FlipCard_Click"
+																		Tag="front" />
+
+																	<Button Command="{Binding CycleStatusCommand}"
+																		Click="StatusBadge_Click"
+																		DockPanel.Dock="Left"
+																		Cursor="Hand"
+																		IsVisible="{Binding ShowStatus}">
+																		<Button.Template>
+																			<ControlTemplate>
+																				<Border Background="Transparent"
+																					BorderBrush="{ReflectionBinding StatusBrush}"
+																					BorderThickness="1"
+																					Padding="6,2"
+																					MinWidth="124">
+																					<TextBlock Text="{ReflectionBinding StaticStatusLabel}"
+																						   Foreground="{ReflectionBinding StatusBrush}"
+																						   FontSize="11"
+																						   HorizontalAlignment="Center"
+																						   VerticalAlignment="Center" />
+																				</Border>
+																			</ControlTemplate>
+																		</Button.Template>
+																	</Button>
+
+																	<!-- Add note "+" button (always visible in footer) -->
+																	<Button Tag="NoteAddArea"
+																		Click="AddNoteButton_Click"
+																		HorizontalAlignment="Center"
+																		VerticalAlignment="Center"
+																		Cursor="Hand"
+																		IsVisible="{Binding !IsAddingNote}">
+																		<Button.Template>
+																			<ControlTemplate>
+																				<Border Background="Transparent" Padding="4,2">
+																					<TextBlock Text="+"
+																						   FontSize="14"
+																						   Foreground="{DynamicResource MutedBrush}"
+																						   HorizontalAlignment="Center" />
+																				</Border>
+																			</ControlTemplate>
+																		</Button.Template>
+																	</Button>
+																</DockPanel>
+															</Grid>
+														</Border>
+
+														<!-- ══ BACK ══ -->
+														<Border Background="{Binding Urgency, Converter={StaticResource UrgencyToBrush}}"
+															BorderBrush="{DynamicResource RoseBrush}"
+															BorderThickness="1"
+															Padding="8"
+															RenderTransformOrigin="50%,50%">
+															<Border.RenderTransform>
+																<ScaleTransform ScaleX="0" />
+															</Border.RenderTransform>
+
+															<Grid RowDefinitions="Auto,*,Auto">
+
+																<!-- Header with edit button -->
+																<DockPanel Grid.Row="0" Margin="4,4,4,8">
+																	<!-- Edit button (visible when not editing) -->
+																	<Button DockPanel.Dock="Right"
+																		Click="EditTitle_Click"
+																		Cursor="Hand"
+																		IsVisible="{Binding !IsEditingTitle}"
+																		Margin="4,0,0,0">
+																		<Button.Template>
+																			<ControlTemplate>
+																				<Border Background="Transparent" Padding="2,0">
+																					<TextBlock Text="✎"
+																						   FontSize="12"
+																						   Foreground="{DynamicResource MutedBrush}" />
+																				</Border>
+																			</ControlTemplate>
+																		</Button.Template>
+																	</Button>
+
+																	<!-- Display mode -->
+																	<Border ClipToBounds="True"
+																		IsVisible="{Binding !IsEditingTitle}"
+																		PointerEntered="CardTitle_PointerEntered"
+																		PointerExited="CardTitle_PointerExited">
+																		<TextBlock Text="{Binding Title}"
+																			   FontSize="15"
+																			   Foreground="{DynamicResource MutedBrush}"
+																			   TextTrimming="CharacterEllipsis">
+																			<TextBlock.RenderTransform>
+																				<TranslateTransform X="0" />
+																			</TextBlock.RenderTransform>
+																		</TextBlock>
+																	</Border>
+
+																	<!-- Edit mode -->
+																	<TextBox Text="{Binding EditTitleText}"
+																		 FontSize="15"
+																		 BorderThickness="0,0,0,1"
+																		 BorderBrush="{DynamicResource RoseBrush}"
+																		 Padding="0,1"
+																		 MinHeight="0"
+																		 IsVisible="{Binding IsEditingTitle}"
+																		 KeyDown="BackTitleEdit_KeyDown"
+																		 AttachedToVisualTree="InputField_AttachedToVisualTree" />
+																</DockPanel>
+
+																<!-- Details -->
+																<Border Grid.Row="1"
+																	BorderBrush="{DynamicResource RoseBrush}"
+																	BorderThickness="1"
+																	Margin="4,0"
+																	Padding="8">
+																	<StackPanel>
+																		<!-- Card type picker (new) -->
+																		<DockPanel Margin="0,0,0,8">
+																			<TextBlock Text="type:"
+																					   FontSize="11"
+																					   Foreground="{DynamicResource MutedBrush}"
+																					   VerticalAlignment="Center"
+																					   DockPanel.Dock="Left"
+																					   Width="60" />
+																			<ComboBox ItemsSource="{Binding AvailableCardTypes}"
+																					  SelectedItem="{Binding SelectedCardType}"
+																					  FontSize="11"
+																					  FontFamily="Consolas"
+																					  Padding="4,2"
+																					  VerticalContentAlignment="Center">
+																				<ComboBox.ItemTemplate>
+																					<DataTemplate>
+																						<TextBlock Text="{Binding Name}"
+																								   FontFamily="Consolas"
+																								   FontSize="11" />
+																					</DataTemplate>
+																				</ComboBox.ItemTemplate>
+																			</ComboBox>
+																		</DockPanel>
+
+																		<!-- Due date row -->
+																		<StackPanel Margin="0,0,0,8"
+																					IsVisible="{Binding ShowDueDate}">
+																			<DockPanel>
+																				<Button Content="×"
+																					Classes="danger"
+																					DockPanel.Dock="Right"
+																					Command="{Binding ClearDueDateCommand}"
+																					IsVisible="{Binding HasDueDate}"
+																					VerticalAlignment="Center" />
+																				<Button Command="{Binding ToggleDatePickerCommand}"
+																					Cursor="Hand"
+																					HorizontalAlignment="Left">
 																					<Button.Template>
 																						<ControlTemplate>
-																							<Border Background="Transparent" Padding="2,0">
-																								<TextBlock Text="×"
-                                                                                                           FontSize="12"
-                                                                                                           Foreground="{DynamicResource MutedBrush}"
-                                                                                                           VerticalAlignment="Center" />
+																							<Border Background="Transparent" Padding="0,2">
+																								<TextBlock Text="{ReflectionBinding DueDateDisplay}"
+																									   FontSize="11"
+																									   Foreground="{ReflectionBinding DueDateBrushKey, Converter={StaticResource ResourceKeyToBrush}}" />
 																							</Border>
 																						</ControlTemplate>
 																					</Button.Template>
 																				</Button>
-
-																				<!-- Note text -->
-																				<TextBlock Text="{Binding Text}"
-                                                                                           FontSize="11"
-                                                                                           TextWrapping="Wrap"
-                                                                                           VerticalAlignment="Center"
-                                                                                           Foreground="{Binding NoteForegroundKey, Converter={StaticResource ResourceKeyToBrush}}"
-                                                                                           TextDecorations="{Binding ShowStrikethrough, Converter={x:Static conv:StrikethroughConverter.Instance}}" />
 																			</DockPanel>
 
-																			<!-- Editing display -->
-																			<TextBox Text="{Binding EditText}"
-                                                                                     FontSize="11"
-																				     Classes="compact"
-                                                                                     BorderThickness="0,0,0,1"
-                                                                                     BorderBrush="{DynamicResource RoseBrush}"
-                                                                                     Padding="2,1"
-																				     MinHeight="0"
-																				     VerticalContentAlignment="Center"
-                                                                                     IsVisible="{Binding IsEditing}"
-                                                                                     KeyDown="NoteEdit_KeyDown"
-                                                                                     AttachedToVisualTree="InputField_AttachedToVisualTree" />
-																		</Grid>
+																			<!-- Date picker popup -->
+																			<Popup IsOpen="{Binding IsDatePickerOpen}"
+																			   IsLightDismissEnabled="True"
+																			   Placement="Bottom">
+																				<Border Background="{DynamicResource BlackBrush}"
+																					BorderBrush="{DynamicResource RoseBrush}"
+																					BorderThickness="1"
+																					Padding="4">
+																					<Calendar SelectedDate="{Binding SelectedDate}"
+																							  DisplayDate="{Binding SelectedDate}" />
+																				</Border>
+																			</Popup>
+																		</StackPanel>
+
+																		<!-- Urgency -->
+																		<DockPanel Margin="0,0,0,8"
+																				   IsVisible="{Binding ShowUrgency}">
+																			<TextBlock Text="urgency: "
+																				   FontSize="12"
+																				   Foreground="{DynamicResource MutedBrush}"
+																				   VerticalAlignment="Center" />
+																			<Button Command="{Binding CycleUrgencyCommand}"
+																				Cursor="Hand">
+																				<Button.Template>
+																					<ControlTemplate>
+																						<Border Background="Transparent" Padding="4,1">
+																							<TextBlock Text="{ReflectionBinding UrgencyLabel}"
+																								   FontSize="12" />
+																						</Border>
+																					</ControlTemplate>
+																				</Button.Template>
+																			</Button>
+																		</DockPanel>
+
+																		<!-- Status -->
+																		<TextBlock FontSize="12" Margin="0,0,0,4"
+																				   IsVisible="{Binding ShowStatus}">
+																			<Run Text="status: " Foreground="{DynamicResource MutedBrush}" />
+																			<Run Text="{Binding StaticStatusLabel}" />
+																		</TextBlock>
+
+																		<!-- Tema selector (only visible when room has temas) -->
+																		<StackPanel Margin="0,4,0,0"
+																				IsVisible="{ReflectionBinding DataContext.HasTemas, RelativeSource={RelativeSource AncestorType=UserControl}}">
+																			<DockPanel>
+																				<TextBlock Text="tema: "
+																					   FontSize="12"
+																					   Foreground="{DynamicResource MutedBrush}"
+																					   VerticalAlignment="Center" />
+																				<Button Command="{Binding ToggleTemaPickerCommand}"
+																					Cursor="Hand"
+																					HorizontalAlignment="Left">
+																					<Button.Template>
+																						<ControlTemplate>
+																							<Border Background="Transparent" Padding="0,2">
+																								<TextBlock Text="{ReflectionBinding TemaDisplay}"
+																									   FontSize="12" />
+																							</Border>
+																						</ControlTemplate>
+																					</Button.Template>
+																				</Button>
+																			</DockPanel>
+
+																			<!-- Tema picker popup -->
+																			<Popup IsOpen="{Binding IsTemaPickerOpen}"
+																			   IsLightDismissEnabled="True"
+																			   Placement="Bottom">
+																				<Border Background="{DynamicResource BlackBrush}"
+																					BorderBrush="{DynamicResource RoseBrush}"
+																					BorderThickness="1"
+																					Padding="2"
+																					MinWidth ="140"
+																					MinHeight="30"
+																					CornerRadius="2">
+																					<ItemsControl ItemsSource="{Binding AvailableTemas}">
+																						<ItemsControl.ItemTemplate>
+																							<DataTemplate>
+																								<Button Click="TemaOption_Click"
+																									Cursor="Hand"
+																									Margin="0,1">
+																									<Button.Template>
+																										<ControlTemplate>
+																											<Border Background="Transparent"
+																												Padding="8,3">
+																												<TextBlock Text="{ReflectionBinding Title}"
+																														FontSize="11"
+																														Foreground="{DynamicResource MutedBrush}" />
+																											</Border>
+																										</ControlTemplate>
+																									</Button.Template>
+																								</Button>
+																							</DataTemplate>
+																						</ItemsControl.ItemTemplate>
+																					</ItemsControl>
+																				</Border>
+																			</Popup>
+																		</StackPanel>
 																	</StackPanel>
-                                                                </Border>
-                                                            </DataTemplate>
-                                                        </ItemsControl.ItemTemplate>
-                                                    </ItemsControl>
+																</Border>
 
-													<Border Height="2"
-                                                        Background="{DynamicResource RoseBrush}"
-                                                        Margin="-2,0"
-                                                        IsVisible="{Binding IsDropIndicatorAtEnd}" />
-
-                                                    <!-- Add note: "+" button -->
-                                                    <StackPanel Tag="NoteAddArea"
-                                                                IsVisible="{Binding !IsAddingNote}">
-                                                        <Border BorderBrush="{DynamicResource MutedBrush}"
-                                                                BorderThickness="0,0,0,0.5"
-                                                                Margin="0,4,0,0"
-                                                                IsVisible="{Binding Notes.Count, Converter={StaticResource ZeroToBool}}" />
-                                                        <Button Click="AddNoteButton_Click"
-                                                                HorizontalAlignment="Center"
-                                                                Cursor="Hand">
-                                                            <Button.Template>
-                                                                <ControlTemplate>
-                                                                    <Border Background="Transparent" Padding="2,4">
-                                                                        <TextBlock Text="+"
-                                                                                   FontSize="13"
-                                                                                   Foreground="{DynamicResource MutedBrush}"
-                                                                                   HorizontalAlignment="Center" />
-                                                                    </Border>
-                                                                </ControlTemplate>
-                                                            </Button.Template>
-                                                        </Button>
-                                                    </StackPanel>
-
-                                                    <!-- Add note: text input -->
-                                                    <Border Tag="NoteAddArea" Margin="0,2,0,0"
-                                                            IsVisible="{Binding IsAddingNote}">
-                                                        <TextBox Text="{Binding NewNoteText}"
-                                                                 FontSize="11"
-																 Classes="compact"
-                                                                 BorderThickness="0,0,0,1"
-                                                                 BorderBrush="{DynamicResource RoseBrush}"
-                                                                 Padding="4,1"
-																 MinHeight="0"
-																 VerticalContentAlignment="Center"
-                                                                 KeyDown="NoteAdd_KeyDown"
-                                                                 AttachedToVisualTree="InputField_AttachedToVisualTree" />
-                                                    </Border>
-                                                </StackPanel>
-                                            </ScrollViewer>
-                                        </Border>
-
-                                        <!-- Footer: status badge + flip -->
-                                        <DockPanel Grid.Row="2" Margin="4,8,4,4">
-                                            <Button Content="⟲"
-                                                    Classes="ghost"
-                                                    FontSize="16"
-                                                    DockPanel.Dock="Right"
-                                                    Click="FlipCard_Click"
-                                                    Tag="front" />
-
-                                            <Button Command="{Binding CycleStatusCommand}"
-                                                    Click="StatusBadge_Click"
-                                                    DockPanel.Dock="Left"
-                                                    Cursor="Hand">
-                                                <Button.Template>
-                                                    <ControlTemplate>
-                                                        <Border Background="Transparent"
-                                                                BorderBrush="{ReflectionBinding Status, Converter={StaticResource StatusToBrush}}"
-                                                                BorderThickness="1"
-                                                                Padding="6,2"
-                                                                MinWidth="124">
-                                                            <TextBlock Text="{ReflectionBinding StatusLabel}"
-                                                                       Foreground="{ReflectionBinding Status, Converter={StaticResource StatusToBrush}}"
-                                                                       FontSize="11"
-                                                                       HorizontalAlignment="Center"
-                                                                       VerticalAlignment="Center" />
-                                                        </Border>
-                                                    </ControlTemplate>
-                                                </Button.Template>
-                                            </Button>
-
-                                            <TextBlock />
-                                        </DockPanel>
-                                    </Grid>
-                                </Border>
-
-                                <!-- ══ BACK ══ -->
-                                <Border Background="{Binding Urgency, Converter={StaticResource UrgencyToBrush}}"
-                                        BorderBrush="{DynamicResource RoseBrush}"
-                                        BorderThickness="1"
-                                        Padding="8"
-                                        RenderTransformOrigin="50%,50%">
-                                    <Border.RenderTransform>
-                                        <ScaleTransform ScaleX="0" />
-                                    </Border.RenderTransform>
-
-                                    <Grid RowDefinitions="Auto,*,Auto">
-
-										<!-- Header with edit button -->
-										<DockPanel Grid.Row="0" Margin="4,4,4,8">
-											<!-- Edit button (visible when not editing) -->
-											<Button DockPanel.Dock="Right"
-                                                    Click="EditTitle_Click"
-                                                    Cursor="Hand"
-                                                    IsVisible="{Binding !IsEditingTitle}"
-                                                    Margin="4,0,0,0">
-												<Button.Template>
-													<ControlTemplate>
-														<Border Background="Transparent" Padding="2,0">
-															<TextBlock Text="✎"
-                                                                       FontSize="12"
-                                                                       Foreground="{DynamicResource MutedBrush}" />
+																<!-- Footer: delete + flip back -->
+																<DockPanel Grid.Row="2" Margin="4,8,4,4">
+																	<Button Content="⟲"
+																		Classes="ghost"
+																		FontSize="16"
+																		DockPanel.Dock="Right"
+																		Click="FlipCard_Click"
+																		Tag="back" />
+																	<Button Content="delete"
+																		Classes="danger"
+																		Command="{Binding DeleteCommand}"
+																		DockPanel.Dock="Left" />
+																	<Button Content="hide"
+																		Classes="ghost"
+																		FontSize="11"
+																		Margin="8,0,0,0"
+																		DockPanel.Dock="Left"
+																		IsVisible="{Binding CanHide}"
+																		Click="HideCard_Click" />
+																	<TextBlock />
+																</DockPanel>
+															</Grid>
 														</Border>
-													</ControlTemplate>
-												</Button.Template>
-											</Button>
-
-											<!-- Display mode -->
-											<Border ClipToBounds="True"
-                                                    IsVisible="{Binding !IsEditingTitle}"
-                                                    PointerEntered="CardTitle_PointerEntered"
-                                                    PointerExited="CardTitle_PointerExited">
-												<TextBlock Text="{Binding Title}"
-                                                           FontSize="15"
-                                                           Foreground="{DynamicResource MutedBrush}"
-                                                           TextTrimming="CharacterEllipsis">
-													<TextBlock.RenderTransform>
-														<TranslateTransform X="0" />
-													</TextBlock.RenderTransform>
-												</TextBlock>
-											</Border>
-
-											<!-- Edit mode -->
-											<TextBox Text="{Binding EditTitleText}"
-                                                     FontSize="15"
-                                                     BorderThickness="0,0,0,1"
-                                                     BorderBrush="{DynamicResource RoseBrush}"
-                                                     Padding="0,1"
-                                                     MinHeight="0"
-                                                     IsVisible="{Binding IsEditingTitle}"
-                                                     KeyDown="BackTitleEdit_KeyDown"
-                                                     AttachedToVisualTree="InputField_AttachedToVisualTree" />
-										</DockPanel>
-
-                                        <!-- Details -->
-                                        <Border Grid.Row="1"
-                                                BorderBrush="{DynamicResource RoseBrush}"
-                                                BorderThickness="1"
-                                                Margin="4,0"
-                                                Padding="8">
-                                            <StackPanel>
-                                                <!-- Due date row -->
-                                                <StackPanel Margin="0,0,0,8">
-                                                    <DockPanel>
-                                                        <Button Content="×"
-                                                                Classes="danger"
-                                                                DockPanel.Dock="Right"
-                                                                Command="{Binding ClearDueDateCommand}"
-                                                                IsVisible="{Binding HasDueDate}"
-                                                                VerticalAlignment="Center" />
-                                                        <Button Command="{Binding ToggleDatePickerCommand}"
-                                                                Cursor="Hand"
-                                                                HorizontalAlignment="Left">
-                                                            <Button.Template>
-                                                                <ControlTemplate>
-                                                                    <Border Background="Transparent" Padding="0,2">
-                                                                        <TextBlock Text="{ReflectionBinding DueDateDisplay}"
-                                                                                   FontSize="11"
-                                                                                   Foreground="{ReflectionBinding DueDateBrushKey, Converter={StaticResource ResourceKeyToBrush}}" />
-                                                                    </Border>
-                                                                </ControlTemplate>
-                                                            </Button.Template>
-                                                        </Button>
-                                                    </DockPanel>
-
-                                                    <!-- Date picker popup -->
-                                                    <Popup IsOpen="{Binding IsDatePickerOpen}"
-                                                           IsLightDismissEnabled="True"
-                                                           Placement="Bottom">
-                                                        <Border Background="{DynamicResource BlackBrush}"
-                                                                BorderBrush="{DynamicResource RoseBrush}"
-                                                                BorderThickness="1"
-                                                                Padding="4">
-                                                            <Calendar SelectedDate="{Binding SelectedDate}"
-                                                                      DisplayDate="{Binding SelectedDate}" />
-                                                        </Border>
-                                                    </Popup>
-                                                </StackPanel>
-
-                                                <!-- Urgency -->
-                                                <DockPanel Margin="0,0,0,8">
-                                                    <TextBlock Text="urgency: "
-                                                               FontSize="12"
-                                                               Foreground="{DynamicResource MutedBrush}"
-                                                               VerticalAlignment="Center" />
-                                                    <Button Command="{Binding CycleUrgencyCommand}"
-                                                            Cursor="Hand">
-                                                        <Button.Template>
-                                                            <ControlTemplate>
-                                                                <Border Background="Transparent" Padding="4,1">
-                                                                    <TextBlock Text="{ReflectionBinding UrgencyLabel}"
-                                                                               FontSize="12" />
-                                                                </Border>
-                                                            </ControlTemplate>
-                                                        </Button.Template>
-                                                    </Button>
-                                                </DockPanel>
-
-                                                <!-- Status -->
-                                                <TextBlock FontSize="12" Margin="0,0,0,4">
-                                                    <Run Text="status: " Foreground="{DynamicResource MutedBrush}" />
-                                                    <Run Text="{Binding StatusLabel}" />
-                                                </TextBlock>
-                                            </StackPanel>
-                                        </Border>
-
-                                        <!-- Footer: delete + flip back -->
-                                        <DockPanel Grid.Row="2" Margin="4,8,4,4">
-                                            <Button Content="⟲"
-                                                    Classes="ghost"
-                                                    FontSize="16"
-                                                    DockPanel.Dock="Right"
-                                                    Click="FlipCard_Click"
-                                                    Tag="back" />
-                                            <Button Content="delete"
-                                                    Classes="danger"
-                                                    Command="{Binding DeleteCommand}"
-                                                    DockPanel.Dock="Left" />
-                                            <TextBlock />
-                                        </DockPanel>
-                                    </Grid>
-                                </Border>
-                            </Grid>
-                        </Border>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-        </ScrollViewer>
+													</Grid>
+												</Border>
+											</DataTemplate>
+										</ItemsControl.ItemTemplate>
+									</ItemsControl>
+								</StackPanel>
+							</Grid>
+						</DataTemplate>
+					</ItemsControl.ItemTemplate>
+				</ItemsControl>
+			</ScrollViewer>
+		</Grid>
 
 		<!-- ── Status Bar ──────────────────────────────── -->
 		<Border Grid.Row="1"
@@ -445,58 +671,133 @@
 			</Grid>
 		</Border>
 
-		<!-- ── Add Card Bar ─────────────────────────────── -->
+		<!-- ── Add Nota / Add Tema Bar ─────────────────── -->
 		<Border Grid.Row="2"
-                BorderBrush="{DynamicResource RoseBrush}"
-                BorderThickness="0,1,0,0"
-                Padding="16,4"
-                Height="42">
+				BorderBrush="{DynamicResource RoseBrush}"
+				BorderThickness="0,1,0,0"
+				Padding="16,4"
+				Height="42">
 			<Grid>
-				<!-- Toggle button (visible when input is hidden) -->
-				<Button x:Name="BtnToggleAddCard"
-                        Click="ToggleAddCard_Click"
-                        HorizontalAlignment="Center"
-                        VerticalAlignment="Center"
-                        Cursor="Hand"
-                        IsVisible="True">
-					<Button.Template>
-						<ControlTemplate>
-							<Border Background="Transparent" Padding="16,2">
-								<TextBlock Text="+ add card"
-                                           FontSize="11"
-                                           Foreground="{DynamicResource MutedBrush}"
-                                           HorizontalAlignment="Center" />
-							</Border>
-						</ControlTemplate>
-					</Button.Template>
-				</Button>
+				<Grid.ColumnDefinitions>
+					<ColumnDefinition Width="*"/>
+					<ColumnDefinition Width="Auto"/>
+					<ColumnDefinition Width="16"/>
+					<ColumnDefinition Width="Auto"/>
+					<ColumnDefinition Width="*"/>
+				</Grid.ColumnDefinitions>
 
-				<!-- Input area (same space, toggled) -->
-				<StackPanel x:Name="AddCardPanel"
-                            Orientation="Horizontal"
-                            HorizontalAlignment="Center"
-                            VerticalAlignment="Center"
-                            IsVisible="False">
-					<Border BorderBrush="{DynamicResource RoseBrush}"
-                            BorderThickness="2"
-                            Padding="0">
-						<TextBox x:Name="TxtAddCard"
-                                 Text="{Binding NewCardDescription}"
-                                 Width="320"
-                                 BorderThickness="0"
-                                 FontSize="13"
-                                 Padding="6,2"
-                                 MinHeight="0"
-                                 VerticalContentAlignment="Center"
-                                 KeyDown="AddCard_KeyDown" />
-					</Border>
+				<!-- Add tema (moved to left-center, column 1) -->
+				<Grid Grid.Column="1">
+					<Button Click="ToggleAddTema_Click"
+							Cursor="Hand"
+							IsVisible="{Binding !IsAddingTema}"
+							HorizontalAlignment="Center"
+							VerticalAlignment="Center">
+						<Button.Template>
+							<ControlTemplate>
+								<Border Background="Transparent" Padding="8,2">
+									<TextBlock Text="+ add tema"
+											   FontSize="11"
+											   Foreground="{DynamicResource MutedBrush}"
+											   HorizontalAlignment="Center" />
+								</Border>
+							</ControlTemplate>
+						</Button.Template>
+					</Button>
 
-					<Button Content="+ add"
-                            Classes="primary"
-                            Command="{Binding AddCardCommand}"
-                            Margin="4,0,0,0" />
+					<StackPanel Orientation="Horizontal"
+								VerticalAlignment="Center"
+								IsVisible="{Binding IsAddingTema}">
+						<Border BorderBrush="{DynamicResource RoseBrush}"
+								BorderThickness="2"
+								Padding="0">
+							<TextBox x:Name="TxtAddTema"
+									 Text="{Binding NewTemaTitle}"
+									 Width="160"
+									 BorderThickness="0"
+									 FontSize="13"
+									 Padding="6,2"
+									 MinHeight="0"
+									 VerticalContentAlignment="Center"
+									 KeyDown="AddTema_KeyDown" />
+						</Border>
+						<Button Content="+ add"
+								Classes="primary"
+								Command="{Binding AddTemaCommand}"
+								Margin="4,0,0,0" />
+					</StackPanel>
+				</Grid>
+
+				<!-- Card type selector + Add nota (right-center, column 3) -->
+				<StackPanel Grid.Column="3" Orientation="Horizontal"
+							VerticalAlignment="Center">
+
+					<!-- Card type dropdown -->
+					<ComboBox x:Name="CboCardType"
+							  Width="90"
+							  FontSize="11"
+							  FontFamily="Consolas"
+							  Padding="4,3"
+							  Margin="0,0,6,0"
+							  VerticalContentAlignment="Center"
+							  ItemsSource="{Binding AvailableCardTypes}"
+							  SelectedItem="{Binding SelectedCardType}"
+							  SelectionChanged="CardType_SelectionChanged"
+							  IsVisible="False">
+						<ComboBox.ItemTemplate>
+							<DataTemplate>
+								<TextBlock Text="{Binding Name}"
+										   FontFamily="Consolas"
+										   FontSize="11" />
+							</DataTemplate>
+						</ComboBox.ItemTemplate>
+					</ComboBox>
+
+					<!-- Add nota toggle button -->
+					<Button x:Name="BtnToggleAddCard"
+							Click="ToggleAddCard_Click"
+							HorizontalAlignment="Center"
+							VerticalAlignment="Center"
+							Cursor="Hand"
+							IsVisible="True">
+						<Button.Template>
+							<ControlTemplate>
+								<Border Background="Transparent" Padding="16,2">
+									<TextBlock Text="+ add nota"
+											   FontSize="11"
+											   Foreground="{DynamicResource MutedBrush}"
+											   HorizontalAlignment="Center" />
+								</Border>
+							</ControlTemplate>
+						</Button.Template>
+					</Button>
+
+					<!-- Add nota input area -->
+					<StackPanel x:Name="AddCardPanel"
+								Orientation="Horizontal"
+								HorizontalAlignment="Center"
+								VerticalAlignment="Center"
+								IsVisible="False">
+						<Border BorderBrush="{DynamicResource RoseBrush}"
+								BorderThickness="2"
+								Padding="0">
+							<TextBox x:Name="TxtAddCard"
+									 Text="{Binding NewCardDescription}"
+									 Width="320"
+									 BorderThickness="0"
+									 FontSize="13"
+									 Padding="6,2"
+									 MinHeight="0"
+									 VerticalContentAlignment="Center"
+									 KeyDown="AddCard_KeyDown" />
+						</Border>
+						<Button Content="+ add"
+								Classes="primary"
+								Command="{Binding AddCardCommand}"
+								Margin="4,0,0,0" />
+					</StackPanel>
 				</StackPanel>
 			</Grid>
 		</Border>
-    </Grid>
+	</Grid>
 </UserControl>

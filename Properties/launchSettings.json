@@ -1,0 +1,15 @@
+{
+  "profiles": {
+    "Tarea": {
+      "commandName": "Project"
+    },
+    "Tarea (test)": {
+      "commandName": "Project",
+      "commandLineArgs": "--test"
+    },
+    "Tarea (test, fresh)": {
+      "commandName": "Project",
+      "commandLineArgs": "--test --fresh"
+    }
+  }
+}

@@ -52,23 +52,29 @@ jobs:
           cp publish/* Tarea.app/Contents/MacOS/ 2>/dev/null || true
           cp -R publish/* Tarea.app/Contents/MacOS/ 2>/dev/null || true
 
-          cat > Tarea.app/Contents/Info.plist << 'PLIST'
+          # version comes from the tag (v1.1.0 -> 1.1.0)
+          VERSION="${GITHUB_REF_NAME#v}"
+
+          # app icon (a failure here shouldn't stop the release)
+          sips -s format icns Assets/icon-512.png --out Tarea.app/Contents/Resources/icon.icns || echo "icon skipped"
+
+          cat > Tarea.app/Contents/Info.plist << PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0">
           <dict>
               <key>CFBundlePackageType</key>
-              <string>Tarea</string>
+              <string>APPL</string>
+              <key>CFBundleExecutable</key>
+              <string>tarea</string>
               <key>CFBundleIdentifier</key>
               <string>com.nickyv.tarea</string>
               <key>CFBundleName</key>
               <string>tarea</string>
               <key>CFBundleVersion</key>
-              <string>1.0.0</string>
+              <string>$VERSION</string>
               <key>CFBundleShortVersionString</key>
-              <string>1.0.0</string>
-              <key>CFBundlePackagetype</key>
-              <string>APPL</string>
+              <string>$VERSION</string>
               <key>LSMinimumSystemVersion</key>
               <string>10.15</string>
               <key>CFBundleIconFile</key>

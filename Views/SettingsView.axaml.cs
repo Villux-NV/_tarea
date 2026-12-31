@@ -1,21 +1,55 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using Tarea.Helpers;
 using Tarea.Models;
 using Tarea.Services;
-using static System.Net.Mime.MediaTypeNames;
+
 
 namespace Tarea.Views;
+
+public class CustomColorItem
+{
+    public string Key { get; set; } = string.Empty;
+    public string Label { get; set; } = string.Empty;
+    public string Hex { get; set; } = string.Empty;
+}
+
+public class SavedThemeItem
+{
+    public string Name { get; set; } = string.Empty;
+    public string BackgroundHex { get; set; } = "#1A1A1A";
+    public string ForegroundHex { get; set; } = "#AAAAAA";
+    public string MutedHex { get; set; } = "#666666";
+    public Dictionary<string, string> Colors { get; set; } = new();
+}
+
+public class CustomCardTypeItem
+{
+    public string Id { get; set;  } = string.Empty;
+    public string Name {  set; get; } = string.Empty;
+    public string Summary {  get; set; } = string.Empty;
+}
+
+public class StatusChipItem
+{
+    public string Id { get; set; } = string.Empty;
+    public string Label { get; set; } = string.Empty;
+    public IBrush Brush { get; set; } = Brushes.Gray;
+    public bool IsCustom { get; set; }
+}
+
 
 public partial class SettingsView : UserControl
 {
@@ -26,6 +60,11 @@ public partial class SettingsView : UserControl
     private static readonly (int W, int H) SizeDefaultValues = (256, 320);
     private static readonly (int W, int H) SizeLargeValues = (300, 380);
 
+    private string? _editingCardTypeId;
+    private string _selectedStatusColor = "#E8B4B8";
+    private readonly ObservableCollection<StatusChipItem> _statusChips = new();
+    private readonly DragDropHelper _statusDrag;
+
     public SettingsView() : this(null!) { }
 
     public SettingsView(DataService dataService)
@@ -33,9 +72,10 @@ public partial class SettingsView : UserControl
         InitializeComponent();
         _dataService = dataService;
 
-        var dataFolder = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Tarea");
-        TxtDataPath.Text = $"projects.json stored at: {dataFolder}";
+        TxtDataPath.Text = $"projects.json stored at: {DataService.AppFolder}";
+
+        StatusOrderList.ItemsSource = _statusChips;
+        _statusDrag = new DragDropHelper(StatusOrderList, "StatusChip", ReorderStatus);
 
         Refresh();
     }
@@ -76,6 +116,13 @@ public partial class SettingsView : UserControl
         // font size highlight
         HighlightSelected(FontSizePanel, settings.FontSize.ToString());
 
+        // font family highlight
+        var fontTag = settings.FontFamily ?? "Consolas, Courier New, monospace";
+        HighlightSelected(FontFamilyPanel, fontTag);
+
+        // apply the saved font family
+        ApplyFontFamily(fontTag);
+
         // default status highlight
         HighlightSelected(DefaultStatusPanel, settings.DefaultCardStatus.ToString());
 
@@ -104,6 +151,10 @@ public partial class SettingsView : UserControl
         HideDelayPanel.IsVisible = settings.HideOnComplete;
         HighlightSelected(HideDelayOptions, settings.HideOnCompleteDelay.ToString());
 
+        // auto-sort $& hold to cross out
+        ChkAutoSortCrossedOut.IsChecked = settings.AutoSortCrossedOutNotes;
+        HighlightSelected(HoldToCrossOutPanel, settings.HoldToCrossOutMs.ToString());
+
         // Animation toggles
         ChkAnimMaster.IsChecked = settings.AnimationsEnabled;
         ChkAnimScanlines.IsChecked = settings.AnimScanlines;
@@ -118,7 +169,17 @@ public partial class SettingsView : UserControl
         // boot sequence
         ChkBootSequence.IsChecked = settings.ShowBootSequence;
 
+        // urgency previews refresh
         RefreshUrgencyPreviews();
+
+        // nav rail marker mode
+        HighlightSelected(NavRailModePanel, settings.NavRailMarkerMode.ToString());
+
+        // card types
+        RefreshCustomCardTypes();
+
+        // status order
+        RefreshStatusOrder();
     }
 
 
@@ -138,6 +199,7 @@ public partial class SettingsView : UserControl
         {
             var mainWindow = this.FindAncestorOfType<MainWindow>();
             mainWindow?.ApplyTheme(preset);
+            RefreshStatusOrder();
 
             HighlightSelected(ThemePanel, tag);
             CustomThemeEditor.IsVisible = preset == ThemePreset.Custom;
@@ -202,6 +264,26 @@ public partial class SettingsView : UserControl
         }
     }
 
+    private void FontFamily_Click(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is Border border && border.Tag is string tag)
+        {
+            _dataService.Settings.FontFamily = tag;
+            _dataService.Save();
+            ApplyFontFamily(tag);
+            HighlightSelected(FontFamilyPanel, tag);
+        }
+    }
+
+    private void ApplyFontFamily(string fontFamily)
+    {
+        var ff = new FontFamily(fontFamily);
+        if (Application.Current?.Resources != null)
+        {
+            Application.Current.Resources["MonoFont"] = ff;
+        }
+    }
+
 
     // ── Behavior ────────────────────────────────────────────
     private void ConfirmDelete_Changed(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
@@ -249,6 +331,7 @@ public partial class SettingsView : UserControl
         if (!string.IsNullOrEmpty(done)) _dataService.Settings.DoneLabel = done;
 
         _dataService.Save();
+        RefreshStatusOrder();
     }
 
     private void ResetStatusLabels_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
@@ -261,12 +344,19 @@ public partial class SettingsView : UserControl
         TxtTodoLabel.Text = "TODO";
         TxtWipLabel.Text = "WIP";
         TxtDoneLabel.Text = "DONE";
+        RefreshStatusOrder();
     }
 
     private void HideOnComplete_Changed(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
-        _dataService.Settings.HideOnComplete = ChkHideOnComplete.IsChecked ?? false;
+        var enabled = ChkHideOnComplete.IsChecked ?? false;
+        var justTurnedOn = enabled && !_dataService.Settings.HideOnComplete;
+
+        _dataService.Settings.HideOnComplete = enabled;
         _dataService.Save();
+
+        if (justTurnedOn)
+            _dataService.HideDoneCards();
         HideDelayPanel.IsVisible = _dataService.Settings.HideOnComplete;
     }
 
@@ -278,6 +368,23 @@ public partial class SettingsView : UserControl
             _dataService.Settings.HideOnCompleteDelay = seconds;
             _dataService.Save();
             HighlightSelected(HideDelayOptions, tag);
+        }
+    }
+
+    private void AutoSortCrossedOut_Changed(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        _dataService.Settings.AutoSortCrossedOutNotes = ChkAutoSortCrossedOut.IsChecked ?? true;
+        _dataService.Save();
+    }
+
+    private void HoldToCrossOut_Click(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is Border border && border.Tag is string tag 
+                && int.TryParse(tag, out var ms))
+        {
+            _dataService.Settings.HoldToCrossOutMs = ms;
+            _dataService.Save();
+            HighlightSelected(HoldToCrossOutPanel, tag);
         }
     }
 
@@ -342,6 +449,283 @@ public partial class SettingsView : UserControl
     }
 
 
+    // ── Nav Rail Marker Mode ────────────────────────────────
+    private void NavRailMode_Click(object? sender, Avalonia.Input.PointerPressedEventArgs e)
+    {
+        if (sender is Border border && border.Tag is string tag
+            && Enum.TryParse<NavRailMarkerMode>(tag, out var mode))
+        {
+            _dataService.Settings.NavRailMarkerMode = mode;
+            _dataService.Save();
+            HighlightSelected(NavRailModePanel, tag);
+        }
+    }
+
+    // ── Card Types ───────────────────────────────
+    private void CardTypePreset_Click(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is Border border)
+        {
+            HighlightSelected(CardTypePanel, border.Tag?.ToString() ?? "task");
+        }
+    }
+
+    private void CustomCardType_Click(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is Border border && border.Tag is string typeId)
+        {
+            var type = _dataService.GetCardType(typeId);
+            if (type != null)
+            {
+                TxtCardTypeName.Text = type.Name;
+                ChkTypeShowStatus.IsChecked = type.ShowStatus;
+                ChkTypeShowUrgency.IsChecked = type.ShowUrgency;
+                ChkTypeShowDueDate.IsChecked = type.ShowDueDate;
+                ChkTypeShowTitle.IsChecked = type.ShowTitle;
+                ChkStaticStatus.IsChecked = type.IsStatusStatic;
+
+                // populate static status dropdown and select current
+                var statuses = _dataService.GetAllStatuses();
+                CboStaticStatus.ItemsSource = statuses;
+                CboStaticStatus.SelectedItem = statuses.FirstOrDefault(s => s.Id == type.StaticStatusId);
+
+                CardTypeEditorPanel.IsVisible = true;
+                _editingCardTypeId = typeId;
+                BtnDeleteCardType.IsVisible = true;
+                UpdateCardPreview();
+            }
+        }
+    }
+
+    private void ToggleCardTypeEditor_Click(object? sender, RoutedEventArgs e)
+    {
+        _editingCardTypeId = null;
+        TxtCardTypeName.Text = string.Empty;
+        ChkTypeShowStatus.IsChecked = true;
+        ChkTypeShowUrgency.IsChecked = true;
+        ChkTypeShowDueDate.IsChecked = true;
+        ChkTypeShowTitle.IsChecked = true;
+        ChkStaticStatus.IsChecked = false;
+        CboStaticStatus.ItemsSource = _dataService.GetAllStatuses();
+        CboStaticStatus.SelectedItem = null;
+        BtnDeleteCardType.IsVisible = false;
+        CardTypeEditorPanel.IsVisible = !CardTypeEditorPanel.IsVisible;
+        UpdateCardPreview();
+    }
+
+    private void CancelCardTypeEditor_Click(object? sender, RoutedEventArgs e)
+    {
+        _editingCardTypeId = null;
+        BtnDeleteCardType.IsVisible = false;
+        CardTypeEditorPanel.IsVisible = false;
+    }
+
+    private void SaveCustomCardType_Click(object? sender, RoutedEventArgs e)
+    {
+        var name = TxtCardTypeName.Text?.Trim();
+        if (string.IsNullOrEmpty(name))
+            return;
+
+        var showStatus = ChkTypeShowStatus.IsChecked == true;
+        var showUrgency = ChkTypeShowUrgency.IsChecked == true;
+        var showDueDate = ChkTypeShowDueDate.IsChecked == true;
+        var showTitle = ChkTypeShowTitle.IsChecked == true;
+        var isStatic = ChkStaticStatus.IsChecked == true;
+        var staticStatusId = isStatic && CboStaticStatus.SelectedItem is CustomStatus sel
+            ? sel.Id 
+            : null;
+
+        if (_editingCardTypeId != null)
+        {
+            _dataService.UpdateCardType(
+                _editingCardTypeId,
+                name: name,
+                showStatus: showStatus,
+                showUrgency: showUrgency,
+                showDueDate: showDueDate,
+                showTitle: showTitle,
+                isStatusStatic: isStatic,
+                staticStatusId: staticStatusId);
+        }
+        else
+        {
+            _dataService.AddCardType(name, showStatus, showUrgency, showDueDate,
+                showTitle, isStatic, staticStatusId);
+        }
+
+        _editingCardTypeId = null;
+        BtnDeleteCardType.IsVisible = false;
+        CardTypeEditorPanel.IsVisible = false;
+        RefreshCustomCardTypes();
+    }
+
+    private void DeleteEditingCardType_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_editingCardTypeId == null)
+            return;
+
+        _dataService.DeleteCardType(_editingCardTypeId);
+        CardTypeEditorPanel.IsVisible = false;
+        BtnDeleteCardType.IsVisible = false;
+        _editingCardTypeId = null;
+        RefreshCustomCardTypes();
+    }
+
+    private void RefreshCustomCardTypes()
+    {
+        var customTypes = _dataService.Settings.CardTypes
+            .Where(t => !t.IsBuiltIn)
+            .Select(t => new CustomCardTypeItem
+            {
+                Id = t.Id,
+                Name = t.Name,
+                Summary = BuildTypeSummary(t)
+            })
+            .ToList();
+
+        CustomCardTypesList.ItemsSource = customTypes;
+    }
+
+    private string BuildTypeSummary(CardType type)
+    {
+        var parts = new List<string>();
+
+        if (type.ShowTitle)
+            parts.Add("title");
+
+        if (type.ShowStatus)
+            parts.Add(type.IsStatusStatic ? "static status" : "status");
+
+        if (type.ShowUrgency)
+            parts.Add("urgency");
+
+        if (type.ShowDueDate)
+            parts.Add("date");
+
+        return parts.Count > 0 ? string.Join(" . ", parts) : "notes only";
+    }
+
+    // ── Card Type Preview ────────────────────────────────────
+    private void CardTypeToggle_Changed(object? sender, RoutedEventArgs e) => UpdateCardPreview();
+
+    private void UpdateCardPreview()
+    {
+        if (PreviewTitle == null)
+            return;
+
+        PreviewTitle.IsVisible = ChkTypeShowTitle?.IsChecked == true;
+        PreviewStatusBadge.IsVisible = ChkTypeShowStatus?.IsChecked == true;
+
+        // back face
+        if (BackPreviewTitle != null)
+        {
+            BackPreviewTitle.IsVisible = ChkTypeShowTitle?.IsChecked == true;
+            BackPreviewStatus.IsVisible = ChkTypeShowStatus?.IsChecked == true;
+            BackPreviewUrgency.IsVisible = ChkTypeShowUrgency?.IsChecked == true;
+            BackPreviewDueDate.IsVisible = ChkTypeShowDueDate?.IsChecked == true;
+
+            // update static status text on back preview
+            if (ChkStaticStatus?.IsChecked == true && CboStaticStatus?.SelectedItem is CustomStatus s)
+            {
+                BackPreviewStatusText.Text = s.Label;
+            }
+            else
+            {
+                BackPreviewStatusText.Text = "TODO";
+            }
+        }
+    }
+
+
+    // ── Statuses ────────────────────────────────────────────
+    private void ToggleStatusEditor_Click(object? sender, RoutedEventArgs e)
+    {
+        TxtNewStatusLabel.Text = string.Empty;
+        _selectedStatusColor = "#E8B4B8";
+        HighlightSelected(StatusColorSwatchPanel, _selectedStatusColor);
+        StatusEditorPanel.IsVisible = !StatusEditorPanel.IsVisible;
+    }
+
+    private void CancelStatusEditor_Click(object? sender, RoutedEventArgs e)
+    {
+        StatusEditorPanel.IsVisible = false;
+    }
+
+    private void StatusColorSwatch_Click(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is Border border && border.Tag is string hex)
+        {
+            _selectedStatusColor = hex;
+            HighlightSelected(StatusColorSwatchPanel, hex);
+        }
+    }
+
+    private void AddCustomStatus_Click(object? sender, RoutedEventArgs e)
+    {
+        var label = TxtNewStatusLabel.Text?.Trim();
+        if (string.IsNullOrEmpty(label))
+            return;
+
+        _dataService.AddCustomStatus(label, _selectedStatusColor);
+        StatusEditorPanel.IsVisible = false;
+        RefreshStatusOrder();
+    }
+
+    private void DeleteCustomStatus_Click(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is string id)
+        {
+            _dataService.DeleteCustomStatus(id);
+            RefreshStatusOrder();
+            RefreshCustomCardTypes();
+        }
+    }
+
+    private void StatusChip_PointerPressed(object? sender, PointerPressedEventArgs e)
+        => _statusDrag.OnItemPointerPressed(sender!, e);
+
+    private void StatusChip_PointerMoved(object? sender, PointerEventArgs e)
+        => _statusDrag.OnItemPointerMoved(sender!, e);
+
+    private void ReorderStatus(int fromIndex, int toIndex)
+    {
+        if (fromIndex < 0 || fromIndex >= _statusChips.Count ||
+            toIndex < 0 || toIndex >= _statusChips.Count)
+            return;
+
+        _dataService.MoveStatus(fromIndex, toIndex);
+        _statusChips.Move(fromIndex, toIndex);
+        RefreshStaticStatusOptions();
+    }
+
+    private void RefreshStatusOrder()
+    {
+        var customStatuses = _dataService.Settings.CustomStatuses;
+
+        _statusChips.Clear();
+        foreach (var status in _dataService.GetAllStatuses())
+        {
+            _statusChips.Add(new StatusChipItem
+            {
+                Id = status.Id,
+                Label = status.Label,
+                Brush = StatusBrushes.For(status.Id, customStatuses),
+                IsCustom = customStatuses.Any(s => s.Id == status.Id)
+            });
+        }
+
+        RefreshStaticStatusOptions();
+    }
+
+    // keeps the card type dropdown current without losing its selection
+    private void RefreshStaticStatusOptions()
+    {
+        var selectedId = (CboStaticStatus.SelectedItem as CustomStatus)?.Id;
+        var statuses = _dataService.GetAllStatuses();
+        CboStaticStatus.ItemsSource = statuses;
+        CboStaticStatus.SelectedItem = statuses.FirstOrDefault(s => s.Id == selectedId);
+    }
+
     // ── Custom Theme ────────────────────────────────────────
     private void RefreshCustomEditor()
     {
@@ -371,6 +755,7 @@ public partial class SettingsView : UserControl
 
             var mainWindow = this.FindAncestorOfType<MainWindow>();
             mainWindow?.ApplyTheme(ThemePreset.Custom);
+            RefreshStatusOrder();
         }
     }
 
@@ -401,6 +786,7 @@ public partial class SettingsView : UserControl
         _dataService.Settings.Theme = ThemePreset.Custom;
         _dataService.Save();
         ThemeService.Apply(ThemePreset.Custom, _dataService.Settings);
+        RefreshStatusOrder();
         RefreshCustomEditor();
     }
 
@@ -458,6 +844,7 @@ public partial class SettingsView : UserControl
             {
                 var mainWindow = this.FindAncestorOfType<MainWindow>();
                 mainWindow?.ApplySavedTheme(saved);
+                RefreshStatusOrder();
 
                 HighlightSelected(ThemePanel, "Custom");
                 CustomThemeEditor.IsVisible = true;
@@ -573,8 +960,7 @@ public partial class SettingsView : UserControl
     // ── Data ────────────────────────────────────────────────
     private void OpenDataFolder_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
-        var folder = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Tarea");
+        var folder = DataService.AppFolder;
 
         if (Directory.Exists(folder))
         {
@@ -684,18 +1070,5 @@ public partial class SettingsView : UserControl
     }
 }
 
-public class CustomColorItem
-{
-    public string Key { get; set; } = string.Empty;
-    public string Label { get; set; } = string.Empty;
-    public string Hex { get; set; } = string.Empty;
-}
 
-public class SavedThemeItem
-{
-    public string Name { get; set; } = string.Empty;
-    public string BackgroundHex { get; set; } = "#1A1A1A";
-    public string ForegroundHex { get; set; } = "#AAAAAA";
-    public string MutedHex { get; set; } = "#666666";
-    public Dictionary<string, string> Colors { get; set; } = new();
-}
+

@@ -36,6 +36,12 @@ public partial class MainWindow : Window
         _dataService = new DataService();
         _dataService.Load();
 
+        if (DataService.IsTestMode)
+        {
+            Title = "tarea (test)";
+            TestModeLabel.Text = "test mode · your own notes are not loaded";
+        }
+
         RestoreWindowGeometry();
         Closing += MainWindow_Closing;
 
@@ -196,6 +202,7 @@ public partial class MainWindow : Window
                 ShowCasa();
                 break;
             case "Room":
+                _roomVm.LoadRoom(_roomVm.RoomId);  // pick up settings changes
                 NavContext.Text = _roomVm.RoomTitle;
                 ContentArea.Content = _roomView;
                 _currentPage = "Room";
@@ -218,6 +225,7 @@ public partial class MainWindow : Window
     {
         _casaVm.Refresh();
         _casaView!.DataContext = _casaVm;
+        _casaView.CloseAddRoom();
         NavContext.Text = "";
         ContentArea.Content = _casaView;
         _currentPage = "Casa";

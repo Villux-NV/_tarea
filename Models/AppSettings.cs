@@ -10,6 +10,12 @@ public enum ThemePreset
     Custom
 }
 
+public enum NavRailMarkerMode
+{
+    Proportional,
+    EvenlySpaced
+}
+
 public class SavedTheme
 {
     public string Name { get; set; } = string.Empty;
@@ -25,6 +31,7 @@ public class AppSettings
     public int CardWidth { get; set; } = 256;
     public int CardHeight { get; set; } = 320;
     public int FontSize { get; set; } = 14;
+    public string FontFamily { get; set; } = "Consolas, Courier New, monospace";
 
     // ── Status Labels ────────────────────────────────────────
     public string TodoLabel { get; set; } = "TODO";
@@ -36,6 +43,7 @@ public class AppSettings
     public string ShortcutBack { get; set; } = "Escape";
     public string ShortcutQuickAdd { get; set; } = "N";
     public string ShortcutSettings { get; set; } = "S";
+    public string ShortcutSearch { get; set; } = "Oem2";    // slash key
 
     // ── Completion Behavior ──────────────────────────────────
     public bool HideOnComplete { get; set; } = false;
@@ -83,4 +91,16 @@ public class AppSettings
     public bool ConfirmOnCardDelete { get; set; } = false;
     public CardStatus DefaultCardStatus { get; set; } = CardStatus.Todo;
     public int DueDateWarningDays { get; set; } = 3;
+    public bool AutoSortCrossedOutNotes { get; set; } = true;
+    public int HoldToCrossOutMs { get; set; } = 1000;
+
+    // ── Nav Rail ─────────────────────────────────────────────
+    public NavRailMarkerMode NavRailMarkerMode { get; set; } = NavRailMarkerMode.Proportional;
+
+    // ── Card Type ─────────────────────────────────────────────
+    public List<CardType> CardTypes { get; set; } = CardType.CreateDefaults();
+
+    // ── Custom Statuses ──────────────────────────────────────
+    public List<CustomStatus> CustomStatuses { get; set; } = new();
+    public List<string> StatusOrder { get; set; } = new() { "todo", "wip", "done" };  // cycle order
 }

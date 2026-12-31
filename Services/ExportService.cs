@@ -67,6 +67,13 @@ public static class ExportService
                     if (card.DueDate.HasValue)
                         meta.Append($"due: {card.DueDate.Value:yyyy-MM-dd}");
 
+                    var custom = dataService.Settings.CustomStatuses.FirstOrDefault(x => x.Id == card.CustomStatusId);
+                    if (custom != null)
+                    {
+                        if (meta.Length > 0) meta.Append(" | ");
+                        meta.Append($"status: {custom.Label}");
+                    }
+
                     if (card.Urgency != CardUrgency.None)
                     {
                         if (meta.Length > 0) meta.Append(" | ");

@@ -18,6 +18,7 @@ public partial class CardNoteViewModel : ObservableObject
     public int Order => _note.Order;
     public string CardId => _cardId;
 
+
     [ObservableProperty]
     private string _text;
 
@@ -56,6 +57,12 @@ public partial class CardNoteViewModel : ObservableObject
     {
         _dataService.ToggleNoteCrossedOut(_cardId, _note.Id);
         IsCrossedOut = !IsCrossedOut;
+
+        if (_dataService.Settings.AutoSortCrossedOutNotes)
+        {
+            _refreshParent();
+        }
+
         OnPropertyChanged(nameof(NoteForegroundKey));
         OnPropertyChanged(nameof(ShowStrikethrough));
     }

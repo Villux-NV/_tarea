@@ -461,6 +461,10 @@ namespace Tarea.Views
 
             var source = e.Source as Visual;
 
+            // close the add room box when clicking anywhere outside it
+            if (AddRoomPanel.IsVisible && !IsWithin(source, AddRoomPanel))
+                CloseAddRoom();
+
             if (ViewHelpers.IsInsideTaggedArea(source, "QuickAddArea", "DescriptionArea"))
                 return;
 
@@ -533,7 +537,24 @@ namespace Tarea.Views
         }
 
 
+        private static bool IsWithin(Visual? source, Visual area)
+        {
+            for (var v = source; v != null; v = v.GetVisualParent())
+            {
+                if (v == area)
+                    return true;
+            }
+            return false;
+        }
+
+
         // ── Public API for MainWindow ────────────────────────
+        public void CloseAddRoom()
+        {
+            AddRoomPanel.IsVisible = false;
+            BtnToggleAddRoom.IsVisible = true;
+        }
+
         public void StartQuickAdd()
         {
             AddRoomPanel.IsVisible = true;
